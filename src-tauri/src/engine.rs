@@ -1,5 +1,7 @@
 use crate::presence::Presence;
+use tauri_plugin_notification::NotificationExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{webview::WebviewBuilder, AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
 pub const VIEW: &str = "ytmusic";
@@ -7,12 +9,22 @@ pub const VIEW: &str = "ytmusic";
 const TOP: f64 = 44.0;
 const GAP: f64 = 8.0;
 
+// Whether the current page wants the player on screen.
+static WANTED: AtomicBool = AtomicBool::new(false);
+
+/// Stops drawing the site while the window is in the tray; audio carries on.
+pub fn set_in_tray(app: &AppHandle, in_tray: bool) {
+    let Some(web) = app.get_webview(VIEW) else { return };
+    let _ = if in_tray || !WANTED.load(Ordering::Relaxed) { web.hide() } else { web.show() };
+}
+
 pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
     if app.get_webview(VIEW).is_none() {
         let window = app.get_window("main").ok_or("Main window not found")?;
         let url = "https://music.youtube.com".parse().map_err(|_| "Invalid address")?;
         // Parsed and re-serialised so the file cannot inject code.
         let on: Vec<String> = enabled_plugins(data);
+        let notify = on.iter().any(|p| p == "notify");
         let on = serde_json::to_string(&on).map_err(|e| e.to_string())?;
         let css = std::fs::read_to_string(data.join("config/custom.css")).unwrap_or_default();
         let css = serde_json::to_string(&css).map_err(|e| e.to_string())?;
@@ -21,11 +33,18 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
             .data_directory(data.join("profiles").join(VIEW))
             .initialization_script(include_str!("frame.js"))
             .initialization_script(script)
-            .on_document_title_changed(|w, title| w.state::<Presence>().title(title));
+            .on_document_title_changed(move |w, title| {
+                let Some((song, artist)) = w.state::<Presence>().title(title) else { return };
+                let focused = w.app_handle().get_window("main").and_then(|m| m.is_focused().ok()).unwrap_or(false);
+                if notify && !focused {
+                    let _ = w.app_handle().notification().builder().title(song).body(artist).show();
+                }
+            });
         window
             .add_child(builder, LogicalPosition::new(GAP, TOP), LogicalSize::new(1.0, 1.0))
             .map_err(|e| format!("Could not start WebView2: {e}"))?;
     }
+    WANTED.store(visible, Ordering::Relaxed);
     layout(app);
     let web = app.get_webview(VIEW).ok_or("View not found")?;
     // Hidden, not closed, so music keeps playing.

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import logo from "./assets/logo.png";
+import { listen } from "@tauri-apps/api/event";
 import Lyrics from "./Lyrics";
+import Mini from "./Mini";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./style.css";
 
@@ -43,16 +45,11 @@ function Discord() {
   </>;
 }
 
-const plugins = [
-  ["theme", "Sakura theme"],
-  ["speed", "Playback speed with the [ and ] keys"],
-  ["stillthere", "Dismiss “Are you still there?”"],
-  ["disliked", "Skip disliked songs"],
-];
-
 function Plugins() {
   const [on, setOn] = useState<string[]>([]);
   const [status, setStatus] = useState("");
+  const [plugins, setPlugins] = useState<[string, string][]>([]);
+  useEffect(() => { invoke<[string, string][]>("plugin_list").then(setPlugins); }, []);
   useEffect(() => { invoke<string[]>("get_plugins").then(setOn, e => setStatus(String(e))); }, []);
   const toggle = (id: string) => {
     const next = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
@@ -82,6 +79,7 @@ const icons = {
   back: "M15 5l-7 7 7 7", forward: "M9 5l7 7-7 7", reload: "M20 12a8 8 0 1 1-3-6.2M18 2v5h-5",
   music: "M9 18V5l11-2v12M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0M20 15a3 2 0 1 1-6 0 3 2 0 0 1 6 0",
   lyrics: "M4 6h16M4 12h11M4 18h14", settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+  mini: "M3 5h18v14H3zM12 12h7v5h-7z",
   pin: "M8 3h8l-1 7 3 4H6l3-4zM12 14v7", min: "M5 12h14", max: "M6 6h12v12H6z", close: "M6 6l12 12M18 6L6 18",
 };
 function Btn({ icon, label, ...props }: { icon: keyof typeof icons; label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -94,12 +92,24 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<"music" | "lyrics" | "settings">("music");
   const [pinned, setPinned] = useState(false);
+  const [mini, setMini] = useState(false);
   const [error, setError] = useState("");
   const fail = (e: unknown) => setError(String(e));
   const win = getCurrentWindow();
 
-  useEffect(() => { if (!loading) invoke("show_player", { visible: page === "music" }).then(() => setError(""), fail); }, [loading, page]);
+  useEffect(() => { invoke("show_player", { visible: !loading && page === "music" && !mini }).then(() => setError(""), fail); }, [loading, page, mini]);
+  const toggleMini = (on: boolean) => invoke("set_mini", { mini: on }).then(() => { setMini(on); setPinned(false); }, fail);
+  useEffect(() => {
+    const off = listen<string>("menu", e => {
+      const id = e.payload;
+      if (id === "music" || id === "lyrics" || id === "settings") setPage(id);
+      if (id === "mini") toggleMini(true);
+      if (id === "pin") win.isAlwaysOnTop().then(on => win.setAlwaysOnTop(!on).then(() => setPinned(!on), fail));
+    });
+    return () => { off.then(stop => stop()); };
+  }, []);
   if (loading) return <Splash onDone={() => setLoading(false)} />;
+  if (mini) return <Mini onExit={() => toggleMini(false)} />;
   const nav = (action: string) => invoke("navigate", { action }).catch(fail);
   const tab = (id: typeof page, label: string) =>
     <Btn icon={id} label={label} className={page === id ? "active" : ""} onClick={() => setPage(id)} />;
@@ -108,12 +118,14 @@ function App() {
     <div className="app">
       <nav className="titlebar">
         <img className="logo" src={logo} alt="" />
-        <strong data-tauri-drag-region>Tsukine</strong>
         <Btn icon="back" label="Back" disabled={page !== "music"} onClick={() => nav("back")} />
         <Btn icon="forward" label="Forward" disabled={page !== "music"} onClick={() => nav("forward")} />
         <Btn icon="reload" label="Reload" disabled={page !== "music"} onClick={() => nav("reload")} />
+        {["Playback", "View", "Go", "Plugins", "Options"].map(name =>
+          <button key={name} className="menu" onClick={() => invoke("open_menu", { name: name.toLowerCase() }).catch(fail)}>{name}</button>)}
         <span className="drag" data-tauri-drag-region />
         {tab("music", "Music")}{tab("lyrics", "Lyrics")}{tab("settings", "Settings")}
+        <Btn icon="mini" label="Mini player" onClick={() => toggleMini(true)} />
         <Btn icon="pin" label="Always on top" className={pinned ? "active" : ""}
           onClick={() => win.setAlwaysOnTop(!pinned).then(() => setPinned(!pinned), fail)} />
         <i />

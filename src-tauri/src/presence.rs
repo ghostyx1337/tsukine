@@ -29,11 +29,17 @@ impl Presence {
         Self { tx: Mutex::new(tx), status, now: Mutex::new(None) }
     }
     pub fn configure(&self, s: Settings) { self.send(Msg::Configure(s)) }
-    pub fn title(&self, title: String) {
+    /// Returns (title, artist) when a different song starts.
+    pub fn title(&self, title: String) -> Option<(String, String)> {
+        let mut changed = None;
         if let (Some(track), Ok(mut now)) = (report(&title), self.now.lock()) {
+            if track.playing && now.as_ref().is_none_or(|(old, _)| old.title != track.title) {
+                changed = Some((track.title.clone(), track.artist.clone()));
+            }
             *now = Some((track, std::time::Instant::now()));
         }
-        self.send(Msg::Title(title))
+        self.send(Msg::Title(title));
+        changed
     }
     /// The current track, with its position advanced since the last report.
     pub fn now_playing(&self) -> Option<Track> {

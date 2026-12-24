@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod mini;
 mod presence;
-mod tray;
+mod menu;
 
 use presence::{Presence, Settings};
 use std::{fs, path::PathBuf};
@@ -93,21 +94,30 @@ fn now_playing(presence: State<'_, Presence>) -> Option<presence::Track> {
     presence.now_playing()
 }
 
+#[tauri::command]
+fn plugin_list() -> Vec<(&'static str, &'static str)> {
+    menu::PLUGINS.to_vec()
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
+        .manage(mini::Before::default())
+        .plugin(tauri_plugin_notification::init())
+        .on_menu_event(menu::handle)
         .setup(|app| {
             let settings = get_discord(app.handle().clone());
             app.state::<Presence>().configure(settings);
-            tray::create(app.handle())?;
+            menu::tray(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
+        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
             // Closing keeps the music going; Quit is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                engine::set_in_tray(window.app_handle(), true);
                 let _ = window.hide();
             }
             _ => {}

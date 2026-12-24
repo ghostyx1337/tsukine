@@ -3,10 +3,12 @@ An unofficial YouTube Music desktop client for Windows (Tauri 2 + WebView2).
 Not affiliated with Google or YouTube.
 
 - The real YouTube Music in a rounded frame, with your own sign-in
-- Plugins: sakura theme, playback speed, auto-dismiss prompts, skip disliked songs
+- Plugins: sakura theme, playback speed, auto-dismiss prompts, skip disliked songs, exponential volume, compressor, bass boost, no autoplay on launch, picture-in-picture
 - Sleep timer (tray menu) and custom CSS
 - Synced lyrics from LRCLIB (opening Lyrics sends it the song title and artist)
 - Custom title bar, always on top
+- Mini player
+- Native menus, zoom, full screen, song notifications, performance mode
 - Tray controls; closing the window keeps the music playing
 - Optional Discord Rich Presence (paste your application ID in Settings)
 - Portable mode: an empty file named `portable` next to the exe
@@ -20,3 +22,6 @@ Needs Rust, Microsoft C++ Build Tools and Node.js LTS.
 
 ## Release
 Push a tag such as `v0.1.0` and GitHub Actions attaches the installer and exe to a release.
+
+## Licence
+MIT
