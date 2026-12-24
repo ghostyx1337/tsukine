@@ -20,7 +20,7 @@ if (on.includes("volume")) {
     set(value) { volume.set.call(this, value ** 3); },
   });
 }
-if (["compressor", "bass", "vocal", "treble"].some(id => on.includes(id))) {
+if (["compressor", "bass", "vocal", "treble", "silence", "fade"].some(id => on.includes(id))) {
   const boost = (type, frequency) => new BiquadFilterNode(context, { type, frequency, gain: 5 });
   let context;
   const wired = new WeakSet();
@@ -36,6 +36,8 @@ if (["compressor", "bass", "vocal", "treble"].some(id => on.includes(id))) {
       if (on.includes("vocal")) node = node.connect(boost("peaking", 2000));
       if (on.includes("treble")) node = node.connect(boost("highshelf", 6000));
       if (on.includes("compressor")) node = node.connect(new DynamicsCompressorNode(context));
+      if (on.includes("silence")) node.connect(media.tskMeter = new AnalyserNode(context, { fftSize: 1024 }));
+      media.tskGain = node = node.connect(new GainNode(context));
       node.connect(context.destination);
     });
   }, true);
@@ -55,6 +57,63 @@ if (on.includes("lowfx")) {
   const calm = new CSSStyleSheet();
   calm.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; backdrop-filter: none !important }");
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, calm];
+}
+const videoId = () => {
+  try { return new URL(document.querySelector("a.ytp-title-link").href).searchParams.get("v"); } catch { return null; }
+};
+if (on.includes("sponsor")) {
+  let current, segments = [];
+  setInterval(() => {
+    const id = videoId(), video = document.querySelector("video");
+    if (!id || !video) return;
+    if (id !== current) {
+      current = id;
+      segments = [];
+      const categories = encodeURIComponent('["music_offtopic","sponsor","intro","outro"]');
+      fetch(`https://sponsor.ajay.app/api/skipSegments?videoID=${id}&categories=${categories}`)
+        .then(r => r.ok ? r.json() : []).then(found => { if (current === id) segments = found; }).catch(() => {});
+    }
+    const hit = segments.find(s => video.currentTime >= s.segment[0] && video.currentTime < s.segment[1] - 1);
+    if (hit) video.currentTime = hit.segment[1];
+  }, 500);
+}
+if (on.includes("silence") || on.includes("fade")) {
+  let quiet = 0;
+  setInterval(() => {
+    const video = document.querySelector("video");
+    if (!video || video.paused) return;
+    if (video.tskMeter) {
+      const samples = new Float32Array(1024);
+      video.tskMeter.getFloatTimeDomainData(samples);
+      // The signal may shrink with the volume slider, so the threshold does too.
+      const level = on.includes("volume") ? video.volume ** 3 : video.volume;
+      quiet = !video.muted && level > 0 && samples.every(x => Math.abs(x) < 0.003 * level) ? quiet + 1 : 0;
+      if (quiet > 6) video.currentTime += 0.5;
+    }
+    if (on.includes("fade") && video.tskGain) {
+      const edge = Math.min(video.currentTime, (video.duration || Infinity) - video.currentTime);
+      video.tskGain.gain.value = Math.max(0, Math.min(1, edge / 4));
+    }
+  }, 200);
+}
+if (on.includes("colors")) {
+  let art;
+  const sheet = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  setInterval(() => {
+    const src = navigator.mediaSession.metadata?.artwork[0]?.src;
+    if (!src || src === art) return;
+    art = src;
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      const pen = new OffscreenCanvas(1, 1).getContext("2d");
+      pen.drawImage(image, 0, 0, 1, 1);
+      const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map(v => Math.round(v * 0.35));
+      sheet.replaceSync(`html, body, ytmusic-app, #nav-bar-background, #player-bar-background, ytmusic-player-bar { background: rgb(${r},${g},${b}) !important }`);
+    };
+    image.src = src;
+  }, 1000);
 }
 let skipped = "";
 let rate = 1;

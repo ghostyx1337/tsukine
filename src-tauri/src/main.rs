@@ -6,6 +6,7 @@ mod menu;
 
 use presence::{Presence, Settings};
 use std::{fs, path::PathBuf};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
 /// Portable mode: a file named `portable` next to the exe keeps all data beside it.
@@ -104,11 +105,19 @@ fn main() {
         .manage(Presence::start())
         .manage(mini::Before::default())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_menu_event(menu::handle)
         .setup(|app| {
             let settings = get_discord(app.handle().clone());
             app.state::<Presence>().configure(settings);
             menu::tray(app.handle())?;
+            for (keys, action) in [("ctrl+alt+shift+space", "play"), ("ctrl+alt+shift+right", "next"), ("ctrl+alt+shift+left", "prev")] {
+                // Ignore failures: another app may already own the shortcut.
+                let _ = app.global_shortcut().on_shortcut(keys, move |app, _, event| {
+                    if event.state == ShortcutState::Pressed { let _ = mini::control(app.clone(), action.into()); }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])

@@ -9,6 +9,8 @@ Not affiliated with Google or YouTube.
 - Custom title bar, always on top
 - Mini player
 - Native menus, zoom, full screen, song notifications, performance mode
+- Plugin page inside YouTube Music, SponsorBlock, skip silence, fades, album colours
+- ListenBrainz scrobbling, Ctrl+Alt+Shift+Space / arrows shortcuts, start with Windows
 - Tray controls; closing the window keeps the music playing
 - Optional Discord Rich Presence (paste your application ID in Settings)
 - Portable mode: an empty file named `portable` next to the exe

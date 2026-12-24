@@ -28,12 +28,22 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
         let on = serde_json::to_string(&on).map_err(|e| e.to_string())?;
         let css = std::fs::read_to_string(data.join("config/custom.css")).unwrap_or_default();
         let css = serde_json::to_string(&css).map_err(|e| e.to_string())?;
+        let list = serde_json::to_string(&crate::menu::PLUGINS).map_err(|e| e.to_string())?;
         let script = format!("(() => {{ const on = {on};\nconst css = {css};\n{}\n}})();", include_str!("plugins.js"));
+        let panel = format!("(() => {{ const on = {on};\nconst list = {list};\n{}\n}})();", include_str!("panel.js"));
         let builder = WebviewBuilder::new(VIEW, WebviewUrl::External(url))
             .data_directory(data.join("profiles").join(VIEW))
             .initialization_script(include_str!("frame.js"))
             .initialization_script(script)
+            .initialization_script(panel)
             .on_document_title_changed(move |w, title| {
+                if let Some(command) = title.strip_prefix("tskp\u{1f}") {
+                    // Only the real site may change settings.
+                    if w.url().is_ok_and(|u| u.host_str() == Some("music.youtube.com")) {
+                        crate::menu::panel(w.app_handle(), command);
+                    }
+                    return;
+                }
                 let Some((song, artist)) = w.state::<Presence>().title(title) else { return };
                 let focused = w.app_handle().get_window("main").and_then(|m| m.is_focused().ok()).unwrap_or(false);
                 if notify && !focused {

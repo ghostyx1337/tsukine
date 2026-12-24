@@ -88,7 +88,39 @@ function Btn({ icon, label, ...props }: { icon: keyof typeof icons; label: strin
   </button>;
 }
 
+// Sends a listen to ListenBrainz once half the song (or 4 minutes) has played.
+function useScrobbler() {
+  useEffect(() => {
+    let key = "", started = 0, sent = false;
+    const timer = setInterval(async () => {
+      const token = localStorage.getItem("listenbrainz");
+      if (!token) return;
+      const t = await invoke<{ title: string; artist: string; playing: boolean; position: number; duration: number } | null>("now_playing");
+      if (!t?.playing) return;
+      if (t.title + t.artist !== key) { key = t.title + t.artist; started = Math.floor(Date.now() / 1000); sent = false; }
+      if (sent || t.duration <= 30 || t.position < Math.min(240, t.duration / 2)) return;
+      sent = true;
+      fetch("https://api.listenbrainz.org/1/submit-listens", {
+        method: "POST",
+        headers: { Authorization: `Token ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ listen_type: "single", payload: [{ listened_at: started, track_metadata: { artist_name: t.artist, track_name: t.title } }] }),
+      }).catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
+function Scrobbling() {
+  const [token, setToken] = useState(() => localStorage.getItem("listenbrainz") ?? "");
+  return <>
+    <h2>Scrobbling (ListenBrainz)</h2>
+    <label>User token <input type="password" value={token} onChange={e => { setToken(e.target.value); localStorage.setItem("listenbrainz", e.target.value.trim()); }} /></label>
+    <p>Optional. Leave empty to keep it off.</p>
+  </>;
+}
+
 function App() {
+  useScrobbler();
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<"music" | "lyrics" | "settings">("music");
   const [pinned, setPinned] = useState(false);
@@ -137,7 +169,7 @@ function App() {
         {error && <p role="alert">{error}</p>}
         {page === "lyrics" && <Lyrics />}
         {page === "settings" && <div className="cards">
-          <section><Plugins /></section><section><Discord /></section><section><CustomCss /></section>
+          <section><Plugins /></section><section><Discord /></section><section><Scrobbling /></section><section><CustomCss /></section>
         </div>}
       </main>
     </div>

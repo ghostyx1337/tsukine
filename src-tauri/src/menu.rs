@@ -1,13 +1,15 @@
 //! Native menus (title bar and tray). Native ones draw above the embedded site.
 use crate::{engine::{self, VIEW}, mini};
+use tauri_plugin_autostart::ManagerExt;
 use std::{fs, sync::atomic::{AtomicI32, Ordering}};
 use tauri::{menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder, AppHandle, Emitter, Manager, Wry};
 
-pub const PLUGINS: [(&str, &str); 13] = [
+pub const PLUGINS: [(&str, &str); 17] = [
     ("theme", "Sakura theme"), ("speed", "Playback speed with [ and ]"), ("stillthere", "Dismiss “Are you still there?”"),
     ("disliked", "Skip disliked songs"), ("volume", "Exponential volume slider"), ("compressor", "Audio compressor"),
     ("bass", "Bass boost"), ("vocal", "Vocal boost"), ("treble", "Treble boost"), ("noautoplay", "Don’t start playing on launch"),
     ("pip", "Picture-in-picture with \\"), ("notify", "Notify on song change"), ("lowfx", "Performance mode (no animations)"),
+    ("sponsor", "SponsorBlock: skip non-music parts"), ("silence", "Skip silence"), ("fade", "Fade between songs"), ("colors", "Album colours"),
 ];
 static ZOOM: AtomicI32 = AtomicI32::new(100);
 
@@ -19,7 +21,7 @@ fn build(app: &AppHandle, name: &str) -> tauri::Result<Menu<Wry>> {
         "view" => &[("music", "Music"), ("lyrics", "Lyrics"), ("mini", "Mini player"), ("pin", "Always on top"), ("", ""),
             ("zoomin", "Zoom in"), ("zoomout", "Zoom out"), ("zoomreset", "Actual size"), ("fullscreen", "Full screen")],
         "go" => &[("home", "Home"), ("explore", "Explore"), ("library", "Library"), ("", ""), ("back", "Back"), ("forward", "Forward"), ("reload", "Reload")],
-        "options" => &[("settings", "Settings"), ("restart", "Restart Tsukine"), ("quit", "Quit")],
+        "options" => &[("panel", "Plugins page"), ("settings", "Settings"), ("restart", "Restart Tsukine"), ("quit", "Quit")],
         "tray" => &[("show", "Open Tsukine"), ("play", "Play / Pause"), ("next", "Next"), ("prev", "Previous"), ("", ""),
             ("sleep30", "Sleep in 30 minutes"), ("sleep0", "Cancel sleep timer"), ("", ""), ("quit", "Quit")],
         _ => &[],
@@ -31,6 +33,10 @@ fn build(app: &AppHandle, name: &str) -> tauri::Result<Menu<Wry>> {
         } else {
             menu.append(&MenuItem::with_id(app, *id, *text, true, None::<&str>)?)?;
         }
+    }
+    if name == "options" {
+        let on = app.autolaunch().is_enabled().unwrap_or(false);
+        menu.append(&CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, on, None::<&str>)?)?;
     }
     if name == "plugins" {
         let on = crate::data_dir(app).map(|d| engine::enabled_plugins(&d)).unwrap_or_default();
@@ -72,6 +78,21 @@ fn toggle_plugin(app: &AppHandle, id: &str) {
     }
 }
 
+/// A request from the plugin page: "restart", or "<id>\u{1f}<0|1>". Only known ids are accepted.
+pub fn panel(app: &AppHandle, command: &str) {
+    let mut parts = command.split('\u{1f}');
+    match (parts.next(), parts.next()) {
+        (Some("restart"), _) => app.restart(),
+        (Some(id), Some(state)) if PLUGINS.iter().any(|p| p.0 == id) => {
+            let Ok(data) = crate::data_dir(app) else { return };
+            if engine::enabled_plugins(&data).iter().any(|x| x == id) != (state == "1") {
+                toggle_plugin(app, id);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_window("main") {
         let _ = w.show();
@@ -94,6 +115,11 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         "quit" => app.exit(0),
         "restart" => app.restart(),
         "show" => show_window(app),
+        "panel" => { show_window(app); let _ = app.emit_to("main", "menu", "music"); eval("window.tskPlugins?.()"); }
+        "autostart" => {
+            let auto = app.autolaunch();
+            let _ = if auto.is_enabled().unwrap_or(false) { auto.disable() } else { auto.enable() };
+        }
         "music" | "lyrics" | "settings" | "mini" | "pin" => {
             show_window(app);
             let _ = app.emit_to("main", "menu", id);
