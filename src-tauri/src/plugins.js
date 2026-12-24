@@ -7,6 +7,11 @@ if (on.includes("theme")) {
     #progress-bar { --paper-slider-active-color: #ee8fc0; --paper-slider-knob-color: #ee8fc0 }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
+if (css) {
+  const custom = new CSSStyleSheet();
+  custom.replaceSync(css);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, custom];
+}
 let skipped = "";
 let rate = 1;
 if (on.includes("speed")) addEventListener("keydown", e => {

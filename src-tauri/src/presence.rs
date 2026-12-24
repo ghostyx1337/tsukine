@@ -13,12 +13,12 @@ impl Default for Settings {
     fn default() -> Self { Self { enabled: false, client_id: String::new(), button: true, show_paused: false } }
 }
 
-#[derive(Clone, Deserialize)]
-struct Track { playing: bool, title: String, artist: String, album: String, art: String, url: String, position: i64, duration: i64 }
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Track { playing: bool, title: String, artist: String, album: String, art: String, url: String, position: i64, duration: i64 }
 
 enum Msg { Configure(Settings), Title(String) }
 
-pub struct Presence { tx: Mutex<mpsc::Sender<Msg>>, status: Arc<Mutex<&'static str>> }
+pub struct Presence { tx: Mutex<mpsc::Sender<Msg>>, status: Arc<Mutex<&'static str>>, now: Mutex<Option<(Track, std::time::Instant)>> }
 
 impl Presence {
     pub fn start() -> Self {
@@ -26,10 +26,21 @@ impl Presence {
         let status = Arc::new(Mutex::new("Off"));
         let shared = status.clone();
         std::thread::spawn(move || worker(rx, shared));
-        Self { tx: Mutex::new(tx), status }
+        Self { tx: Mutex::new(tx), status, now: Mutex::new(None) }
     }
     pub fn configure(&self, s: Settings) { self.send(Msg::Configure(s)) }
-    pub fn title(&self, title: String) { self.send(Msg::Title(title)) }
+    pub fn title(&self, title: String) {
+        if let (Some(track), Ok(mut now)) = (report(&title), self.now.lock()) {
+            *now = Some((track, std::time::Instant::now()));
+        }
+        self.send(Msg::Title(title))
+    }
+    /// The current track, with its position advanced since the last report.
+    pub fn now_playing(&self) -> Option<Track> {
+        let (mut track, at) = self.now.lock().ok()?.clone()?;
+        if track.playing { track.position += at.elapsed().as_secs() as i64; }
+        Some(track)
+    }
     pub fn status(&self) -> String { self.status.lock().map(|s| s.to_string()).unwrap_or_default() }
     fn send(&self, m: Msg) {
         if let Ok(tx) = self.tx.lock() { let _ = tx.send(m); }

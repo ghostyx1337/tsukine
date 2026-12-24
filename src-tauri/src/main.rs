@@ -76,6 +76,23 @@ fn discord_status(presence: State<'_, Presence>) -> String {
     presence.status()
 }
 
+#[tauri::command]
+fn get_css(app: AppHandle) -> Result<String, String> {
+    Ok(fs::read_to_string(data_dir(&app)?.join("config/custom.css")).unwrap_or_default())
+}
+
+#[tauri::command]
+fn set_css(app: AppHandle, css: String) -> Result<(), String> {
+    let config = data_dir(&app)?.join("config");
+    fs::create_dir_all(&config).map_err(|e| e.to_string())?;
+    fs::write(config.join("custom.css"), css).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn now_playing(presence: State<'_, Presence>) -> Option<presence::Track> {
+    presence.now_playing()
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
@@ -85,7 +102,7 @@ fn main() {
             tray::create(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, get_plugins, set_plugins, restart])
+        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
             // Closing keeps the music going; Quit is in the tray menu.

@@ -14,7 +14,9 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
         // Parsed and re-serialised so the file cannot inject code.
         let on: Vec<String> = enabled_plugins(data);
         let on = serde_json::to_string(&on).map_err(|e| e.to_string())?;
-        let script = format!("(() => {{ const on = {on};\n{}\n}})();", include_str!("plugins.js"));
+        let css = std::fs::read_to_string(data.join("config/custom.css")).unwrap_or_default();
+        let css = serde_json::to_string(&css).map_err(|e| e.to_string())?;
+        let script = format!("(() => {{ const on = {on};\nconst css = {css};\n{}\n}})();", include_str!("plugins.js"));
         let builder = WebviewBuilder::new(VIEW, WebviewUrl::External(url))
             .data_directory(data.join("profiles").join(VIEW))
             .initialization_script(include_str!("frame.js"))

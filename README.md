@@ -4,6 +4,9 @@ Not affiliated with Google or YouTube.
 
 - The real YouTube Music in a rounded frame, with your own sign-in
 - Plugins: sakura theme, playback speed, auto-dismiss prompts, skip disliked songs
+- Sleep timer (tray menu) and custom CSS
+- Synced lyrics from LRCLIB (opening Lyrics sends it the song title and artist)
+- Custom title bar, always on top
 - Tray controls; closing the window keeps the music playing
 - Optional Discord Rich Presence (paste your application ID in Settings)
 - Portable mode: an empty file named `portable` next to the exe
@@ -14,3 +17,6 @@ Needs Rust, Microsoft C++ Build Tools and Node.js LTS.
     npm install
     npm run tauri dev
     npm run tauri build    # exe in src-tauri/target/release
+
+## Release
+Push a tag such as `v0.1.0` and GitHub Actions attaches the installer and exe to a release.
