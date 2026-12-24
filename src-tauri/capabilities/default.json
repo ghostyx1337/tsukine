@@ -1,0 +1,1 @@
+{"identifier":"default","description":"Local UI only. Streaming sites get no IPC access.","webviews":["main"],"permissions":["core:default"]}

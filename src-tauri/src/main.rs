@@ -1,0 +1,100 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod engine;
+mod presence;
+mod tray;
+
+use presence::{Presence, Settings};
+use std::{fs, path::PathBuf};
+use tauri::{AppHandle, Manager, State, WindowEvent};
+
+/// Portable mode: a file named `portable` next to the exe keeps all data beside it.
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent().filter(|d| d.join("portable").exists()) {
+            return Ok(dir.join("TsukineData"));
+        }
+    }
+    app.path().app_local_data_dir().map_err(|e| e.to_string())
+}
+
+// Async on purpose: creating a webview in a sync command can deadlock on Windows.
+#[tauri::command]
+async fn show_player(app: AppHandle, visible: bool) -> Result<(), String> {
+    engine::show(&app, visible, &data_dir(&app)?)
+}
+
+#[tauri::command]
+async fn navigate(app: AppHandle, action: String) -> Result<(), String> {
+    let script = match action.as_str() {
+        "back" => "history.back()",
+        "forward" => "history.forward()",
+        "reload" => "location.reload()",
+        _ => return Err("Unknown action".into()),
+    };
+    app.get_webview(engine::VIEW).ok_or("Player not open")?.eval(script).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_discord(app: AppHandle) -> Settings {
+    data_dir(&app)
+        .ok()
+        .and_then(|d| fs::read_to_string(d.join("config/discord.json")).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn set_discord(app: AppHandle, presence: State<'_, Presence>, settings: Settings) -> Result<(), String> {
+    let config = data_dir(&app)?.join("config");
+    fs::create_dir_all(&config).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string(&settings).map_err(|e| e.to_string())?;
+    fs::write(config.join("discord.json"), json).map_err(|e| e.to_string())?;
+    presence.configure(settings);
+    Ok(())
+}
+
+#[tauri::command]
+fn get_plugins(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(engine::enabled_plugins(&data_dir(&app)?))
+}
+
+#[tauri::command]
+fn set_plugins(app: AppHandle, enabled: Vec<String>) -> Result<(), String> {
+    let config = data_dir(&app)?.join("config");
+    fs::create_dir_all(&config).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string(&enabled).map_err(|e| e.to_string())?;
+    fs::write(config.join("plugins.json"), json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.restart();
+}
+
+#[tauri::command]
+fn discord_status(presence: State<'_, Presence>) -> String {
+    presence.status()
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Presence::start())
+        .setup(|app| {
+            let settings = get_discord(app.handle().clone());
+            app.state::<Presence>().configure(settings);
+            tray::create(app.handle())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, get_plugins, set_plugins, restart])
+        .on_window_event(|window, event| match event {
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
+            // Closing keeps the music going; Quit is in the tray menu.
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            _ => {}
+        })
+        .run(tauri::generate_context!())
+        .expect("failed to start Tsukine");
+}
