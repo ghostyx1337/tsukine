@@ -70,7 +70,7 @@ fn set_plugins(app: AppHandle, enabled: Vec<String>) -> Result<(), String> {
 
 #[tauri::command]
 fn restart(app: AppHandle) {
-    app.restart();
+    app.request_restart();
 }
 
 #[tauri::command]
@@ -104,6 +104,8 @@ fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
         .manage(mini::Before::default())
+        // Must stay first: a second launch just brings back the running window.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| menu::show_window(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

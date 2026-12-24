@@ -1,7 +1,7 @@
 use crate::presence::Presence;
 use tauri_plugin_notification::NotificationExt;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
 use tauri::{webview::WebviewBuilder, AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
 pub const VIEW: &str = "ytmusic";
@@ -19,6 +19,10 @@ pub fn set_in_tray(app: &AppHandle, in_tray: bool) {
 }
 
 pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
+    // Set before any slow work, so the latest request wins while the player is still starting.
+    WANTED.store(visible, Ordering::Relaxed);
+    static CREATING: Mutex<()> = Mutex::new(());
+    let _guard = CREATING.lock().map_err(|e| e.to_string())?;
     if app.get_webview(VIEW).is_none() {
         let window = app.get_window("main").ok_or("Main window not found")?;
         let url = "https://music.youtube.com".parse().map_err(|_| "Invalid address")?;
@@ -54,11 +58,10 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
             .add_child(builder, LogicalPosition::new(GAP, TOP), LogicalSize::new(1.0, 1.0))
             .map_err(|e| format!("Could not start WebView2: {e}"))?;
     }
-    WANTED.store(visible, Ordering::Relaxed);
     layout(app);
     let web = app.get_webview(VIEW).ok_or("View not found")?;
     // Hidden, not closed, so music keeps playing.
-    if visible { web.show() } else { web.hide() }.map_err(|e| e.to_string())
+    if WANTED.load(Ordering::Relaxed) { web.show() } else { web.hide() }.map_err(|e| e.to_string())
 }
 
 pub fn enabled_plugins(data: &Path) -> Vec<String> {

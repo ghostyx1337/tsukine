@@ -50,7 +50,7 @@ fn build(app: &AppHandle, name: &str) -> tauri::Result<Menu<Wry>> {
 }
 
 #[tauri::command]
-pub fn open_menu(app: AppHandle, name: String) -> Result<(), String> {
+pub async fn open_menu(app: AppHandle, name: String) -> Result<(), String> {
     let window = app.get_window("main").ok_or("Main window not found")?;
     let menu = build(&app, &name).map_err(|e| e.to_string())?;
     window.popup_menu(&menu).map_err(|e| e.to_string())
@@ -82,7 +82,7 @@ fn toggle_plugin(app: &AppHandle, id: &str) {
 pub fn panel(app: &AppHandle, command: &str) {
     let mut parts = command.split('\u{1f}');
     match (parts.next(), parts.next()) {
-        (Some("restart"), _) => app.restart(),
+        (Some("restart"), _) => app.request_restart(),
         (Some(id), Some(state)) if PLUGINS.iter().any(|p| p.0 == id) => {
             let Ok(data) = crate::data_dir(app) else { return };
             if engine::enabled_plugins(&data).iter().any(|x| x == id) != (state == "1") {
@@ -93,7 +93,7 @@ pub fn panel(app: &AppHandle, command: &str) {
     }
 }
 
-fn show_window(app: &AppHandle) {
+pub fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -113,7 +113,7 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
     }
     match id {
         "quit" => app.exit(0),
-        "restart" => app.restart(),
+        "restart" => app.request_restart(),
         "show" => show_window(app),
         "panel" => { show_window(app); let _ = app.emit_to("main", "menu", "music"); eval("window.tskPlugins?.()"); }
         "autostart" => {

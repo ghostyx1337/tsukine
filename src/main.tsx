@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import logo from "./assets/logo.png";
+import icon from "./assets/icon.png";
 import { listen } from "@tauri-apps/api/event";
 import Lyrics from "./Lyrics";
 import Mini from "./Mini";
@@ -149,7 +150,7 @@ function App() {
   return (
     <div className="app">
       <nav className="titlebar">
-        <img className="logo" src={logo} alt="" />
+        <img className="logo" src={icon} alt="" />
         <Btn icon="back" label="Back" disabled={page !== "music"} onClick={() => nav("back")} />
         <Btn icon="forward" label="Forward" disabled={page !== "music"} onClick={() => nav("forward")} />
         <Btn icon="reload" label="Reload" disabled={page !== "music"} onClick={() => nav("reload")} />
