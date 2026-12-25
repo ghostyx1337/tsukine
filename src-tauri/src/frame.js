@@ -2,8 +2,10 @@
 addEventListener("DOMContentLoaded", () => {
   if (window.top !== window) return;
   const frame = document.createElement("div");
-  frame.style.cssText = "position:fixed;inset:0;border:1px solid #372144;border-radius:14px;" +
-    "box-shadow:0 0 0 24px #0e0714;pointer-events:none;z-index:2147483647";
+  const paint = (bg, line) => frame.style.cssText = "position:fixed;inset:0;border-radius:14px;pointer-events:none;z-index:2147483647;" +
+    `border:1px solid ${line};box-shadow:0 0 0 24px ${bg}`;
+  window.tskFrame = (bg, line) => { localStorage.tskFrame = JSON.stringify([bg, line]); paint(bg, line); };
+  paint(...JSON.parse(localStorage.tskFrame || '["#0e0714","#372144"]'));
   document.documentElement.appendChild(frame);
 });
 
@@ -16,7 +18,7 @@ if (window.top === window && location.hostname === "music.youtube.com") {
     const data = {
       playing: !video.paused, title: media.title, artist: media.artist, album: media.album || "",
       art: media.artwork.at(-1)?.src || "", url: document.querySelector("a.ytp-title-link")?.href || "",
-      duration: Math.floor(video.duration || 0),
+      duration: Number.isFinite(video.duration) ? Math.floor(video.duration) : 0,
     };
     const key = JSON.stringify(data);
     // While playing this is the song's start time, which only moves on a seek.
@@ -24,7 +26,7 @@ if (window.top === window && location.hostname === "music.youtube.com") {
     if (key === lastKey && Math.abs(mark - lastMark) < 3) return;
     lastKey = key;
     lastMark = mark;
-    document.title = "tsk\u001f" + JSON.stringify({ ...data, position: Math.floor(video.currentTime) });
+    document.title = "tsk:" + JSON.stringify({ ...data, position: Math.floor(video.currentTime) });
   };
   ["play", "pause", "seeked", "loadeddata"].forEach(name => document.addEventListener(name, report, true));
   setInterval(report, 5000);

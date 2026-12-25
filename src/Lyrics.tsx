@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { Backdrop } from "./shared";
 
 type Track = { title: string; artist: string; art: string; position: number };
 type Line = { at: number; text: string };
@@ -41,14 +42,19 @@ export default function Lyrics() {
   }, [track?.title, track?.artist]);
 
   const active = track ? lines.reduce((found, l, i) => l.at <= track.position ? i : found, -1) : -1;
-  useEffect(() => { current.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [active]);
+  useEffect(() => { const line = current.current, box = line?.parentElement;
+    if (line && box) box.scrollTo({ top: line.offsetTop - (box.clientHeight - line.clientHeight) / 2, behavior: "smooth" }); }, [active]);
 
+  if (!track) return <p className="empty">Play a song to see its lyrics.</p>;
   return <div className="lyrics">
-    {track && <header>
+    <Backdrop art={track.art} />
+    <aside>
       {track.art && <img src={track.art} alt="" />}
-      <div><h2>{track.title}</h2><p>{track.artist}</p></div>
-    </header>}
-    <p role="status">{status}</p>
-    {lines.map((l, i) => <p key={i} className={i === active ? "now" : ""} ref={i === active ? current : undefined}>{l.text}</p>)}
+      <h1>{track.title}</h1><p>{track.artist}</p>
+    </aside>
+    <div className="lines">
+      {status && <p role="status">{status}</p>}
+      {lines.map((l, i) => <p key={i} className={i === active ? "on" : ""} ref={i === active ? current : undefined}>{l.text}</p>)}
+    </div>
   </div>;
 }

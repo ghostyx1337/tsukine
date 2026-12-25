@@ -78,9 +78,9 @@ fn toggle_plugin(app: &AppHandle, id: &str) {
     }
 }
 
-/// A request from the plugin page: "restart", or "<id>\u{1f}<0|1>". Only known ids are accepted.
+/// A request from the plugin page: "restart", or "<id>|<0 or 1>". Only known ids are accepted.
 pub fn panel(app: &AppHandle, command: &str) {
-    let mut parts = command.split('\u{1f}');
+    let mut parts = command.split('|');
     match (parts.next(), parts.next()) {
         (Some("restart"), _) => app.request_restart(),
         (Some(id), Some(state)) if PLUGINS.iter().any(|p| p.0 == id) => {

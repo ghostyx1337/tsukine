@@ -3,7 +3,7 @@
 if (window.top !== window || location.hostname !== "music.youtube.com") return;
 const enabled = new Set(JSON.parse(sessionStorage.tskPlugins || "null") || on);
 let count = 0;
-const send = (...parts) => { document.title = ["tskp", ...parts, ++count, Date.now()].join("\u001f"); };
+const send = (...parts) => { document.title = ["tskp", ...parts, ++count, Date.now()].join("|"); };
 const make = (tag, css, text) => {
   const el = document.createElement(tag);
   el.style.cssText = css;

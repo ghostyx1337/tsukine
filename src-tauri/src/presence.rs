@@ -54,8 +54,9 @@ impl Presence {
 }
 
 /// Reads the report written by frame.js; other page titles are never shared.
+/// The prefix must be printable: Chromium turns control characters in titles into spaces.
 fn report(title: &str) -> Option<Track> {
-    serde_json::from_str(title.strip_prefix("tsk\u{1f}")?).ok()
+    serde_json::from_str(title.strip_prefix("tsk:")?).ok()
 }
 
 /// Discord accepts 2 to 128 characters.
@@ -128,7 +129,7 @@ mod tests {
     use super::{clip, report};
     #[test]
     fn only_reports_are_shared() {
-        let t = report("tsk\u{1f}{\"playing\":true,\"title\":\"Song\",\"artist\":\"A\",\"album\":\"\",\"art\":\"\",\"url\":\"\",\"position\":3,\"duration\":200}").unwrap();
+        let t = report("tsk:{\"playing\":true,\"title\":\"Song\",\"artist\":\"A\",\"album\":\"\",\"art\":\"\",\"url\":\"\",\"position\":3,\"duration\":200}").unwrap();
         assert_eq!((t.title.as_str(), t.duration), ("Song", 200));
         assert!(report("Home | YouTube Music").is_none());
         assert_eq!(clip("A").chars().count(), 3);

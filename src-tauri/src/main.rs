@@ -100,6 +100,16 @@ fn plugin_list() -> Vec<(&'static str, &'static str)> {
     menu::PLUGINS.to_vec()
 }
 
+#[tauri::command]
+fn set_frame(app: AppHandle, bg: String, line: String) -> Result<(), String> {
+    let hex = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit());
+    if !hex(&bg) || !hex(&line) {
+        return Err("Invalid colour".into());
+    }
+    let Some(web) = app.get_webview(engine::VIEW) else { return Ok(()) };
+    web.eval(&format!("window.tskFrame?.('{bg}', '{line}')")).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
@@ -122,7 +132,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
+        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, set_frame, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
             // Closing keeps the music going; Quit is in the tray menu.

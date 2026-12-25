@@ -41,7 +41,7 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
             .initialization_script(script)
             .initialization_script(panel)
             .on_document_title_changed(move |w, title| {
-                if let Some(command) = title.strip_prefix("tskp\u{1f}") {
+                if let Some(command) = title.strip_prefix("tskp|") {
                     // Only the real site may change settings.
                     if w.url().is_ok_and(|u| u.host_str() == Some("music.youtube.com")) {
                         crate::menu::panel(w.app_handle(), command);

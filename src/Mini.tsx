@@ -1,29 +1,22 @@
-import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-
-type Track = { title: string; artist: string; art: string; playing: boolean };
+import { Backdrop, Btn, useNowPlaying } from "./shared";
 
 export default function Mini({ onExit }: { onExit: () => void }) {
-  const [track, setTrack] = useState<Track | null>(null);
-  useEffect(() => {
-    const read = () => invoke<Track | null>("now_playing").then(setTrack);
-    read();
-    const timer = setInterval(read, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const track = useNowPlaying(1000);
   const control = (action: string) => invoke("control", { action });
-
   return <div className="mini" data-tauri-drag-region>
+    <Backdrop art={track?.art} />
     {track?.art && <img src={track.art} alt="" />}
-    <div>
+    <div className="info">
       <strong>{track?.title ?? "Nothing playing"}</strong>
-      <small>{track?.artist}</small>
-      <p>
-        <button onClick={() => control("prev")}>Prev</button>
-        <button onClick={() => control("play")}>{track?.playing ? "Pause" : "Play"}</button>
-        <button onClick={() => control("next")}>Next</button>
-        <button onClick={onExit}>Expand</button>
-      </p>
+      <small>{track?.artist ?? "Expand to pick a song"}</small>
+      <progress aria-label="Song progress" max={track?.duration || 1} value={Math.min(track?.position ?? 0, track?.duration ?? 0)} />
+      <div className="controls">
+        <Btn icon="prev" label="Previous" onClick={() => control("prev")} />
+        <Btn icon={track?.playing ? "pause" : "play"} label={track?.playing ? "Pause" : "Play"} onClick={() => control("play")} />
+        <Btn icon="next" label="Next" onClick={() => control("next")} />
+        <Btn icon="expand" label="Back to full window" onClick={onExit} />
+      </div>
     </div>
   </div>;
 }
