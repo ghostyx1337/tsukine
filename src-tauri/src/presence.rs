@@ -4,7 +4,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Put your Discord application ID here before releasing, so users need no setup. It is not a secret.
-const DEFAULT_CLIENT_ID: &str = "";
+const DEFAULT_CLIENT_ID: &str = "1585420044857376810";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]

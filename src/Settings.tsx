@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import logo from "./assets/logo.png";
-import { applyTheme } from "./shared";
+import { applyTheme, useNowPlaying } from "./shared";
 
 const info: Record<string, [string, string]> = {
   resume: ["Playback", "Opens your last song when Tsukine starts"],
@@ -54,10 +54,11 @@ function Plugins() {
 
 function Discord() {
   const [s, setS] = useState({ enabled: false, client_id: "", button: true, show_paused: false });
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("Off");
+  const track = useNowPlaying(2000);
   useEffect(() => {
     invoke<typeof s>("get_discord").then(setS);
-    const timer = setInterval(() => invoke<string>("discord_status").then(setStatus), 2000);
+    const timer = setInterval(() => invoke<string>("discord_status").then(setStatus), 1000);
     return () => clearInterval(timer);
   }, []);
   const change = (patch: Partial<typeof s>) => {
@@ -66,15 +67,29 @@ function Discord() {
     invoke("set_discord", { settings: next }).catch(e => setStatus(String(e)));
   };
   const box = (key: "enabled" | "button" | "show_paused", name: string) =>
-    <label><input type="checkbox" checked={s[key]} onChange={e => change({ [key]: e.target.checked })} /> {name}</label>;
-  return <>
-    <h2>Discord Rich Presence</h2>
-    {box("enabled", "Show what I’m listening to")}
-    {box("button", "Add a “Listen on YouTube Music” button")}
-    {box("show_paused", "Keep the status while paused")}
-    <label>Application ID (optional if built in) <input value={s.client_id} onChange={e => change({ client_id: e.target.value.trim() })} /></label>
-    <p role="status">{status}</p>
-  </>;
+    <label className="row"><span>{name}</span><input type="checkbox" checked={s[key]} onChange={e => change({ [key]: e.target.checked })} /></label>;
+  return <section className="card">
+    <header><h2>Discord status</h2><span className={status.startsWith("Connected") ? "pill ok" : "pill"}>{status}</span></header>
+    <div className="split">
+      <div>
+        {box("enabled", "Show what I’m listening to")}
+        {box("button", "Add a listen button")}
+        {box("show_paused", "Keep the status while paused")}
+        <details>
+          <summary>Use your own application ID</summary>
+          <input aria-label="Discord application ID" placeholder="Built in" value={s.client_id} onChange={e => change({ client_id: e.target.value.trim() })} />
+        </details>
+      </div>
+      <figure className={s.enabled ? "preview" : "preview off"}>
+        <figcaption>Preview: listening to Tsukine</figcaption>
+        <div>
+          {track?.art ? <img src={track.art} alt="" /> : <img src={logo} alt="" />}
+          <span><b>{track?.title ?? "Song title"}</b><small>{track?.artist ?? "Artist"}</small></span>
+        </div>
+        {s.button && <em>Listen on YouTube Music</em>}
+      </figure>
+    </div>
+  </section>;
 }
 
 function CustomCss() {
@@ -91,11 +106,12 @@ function CustomCss() {
 
 function Scrobbling() {
   const [token, setToken] = useState(() => localStorage.getItem("listenbrainz") ?? "");
-  return <>
-    <h2>Scrobbling (ListenBrainz)</h2>
-    <label>User token <input type="password" value={token} onChange={e => { setToken(e.target.value); localStorage.setItem("listenbrainz", e.target.value.trim()); }} /></label>
-    <p>Optional. Leave empty to keep it off.</p>
-  </>;
+  return <section className="card">
+    <header><h2>ListenBrainz scrobbling</h2><span className={token ? "pill ok" : "pill"}>{token ? "Token saved" : "Off"}</span></header>
+    <label className="field">User token, from your ListenBrainz settings page
+      <input type="password" value={token} onChange={e => { setToken(e.target.value.trim()); localStorage.setItem("listenbrainz", e.target.value.trim()); }} />
+    </label>
+  </section>;
 }
 
 const themes = ["sakura", "midnight", "oled", "graphite", "light"];

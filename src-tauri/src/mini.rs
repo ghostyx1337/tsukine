@@ -45,6 +45,11 @@ pub fn script(action: &str) -> Option<&'static str> {
 
 #[tauri::command]
 pub fn control(app: AppHandle, action: String) -> Result<(), String> {
-    let script = script(&action).ok_or("Unknown action")?;
+    // Only a parsed number reaches the page, so a seek can't inject script.
+    let seek = action.strip_prefix("seek:").and_then(|s| s.parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);
+    let script = match seek {
+        Some(at) => format!("{{const v=document.querySelector('video'); if(v) v.currentTime={at}}}"),
+        None => script(&action).ok_or("Unknown action")?.to_string(),
+    };
     app.get_webview(VIEW).ok_or("Player not open")?.eval(script).map_err(|e| e.to_string())
 }

@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Backdrop } from "./shared";
+import { Backdrop, Btn, useNowPlaying } from "./shared";
 
-type Track = { title: string; artist: string; art: string; position: number };
 type Line = { at: number; text: string };
 
 export default function Lyrics() {
-  const [track, setTrack] = useState<Track | null>(null);
+  const track = useNowPlaying(500);
+  const control = (action: string) => invoke("control", { action });
   const [lines, setLines] = useState<Line[]>([]);
   const [status, setStatus] = useState("Play a song to see its lyrics.");
   const current = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    const read = () => invoke<Track | null>("now_playing").then(setTrack);
-    read();
-    const timer = setInterval(read, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (!track) return;
@@ -51,10 +44,17 @@ export default function Lyrics() {
     <aside>
       {track.art && <img src={track.art} alt="" />}
       <h1>{track.title}</h1><p>{track.artist}</p>
+      <progress aria-label="Song progress" max={track.duration || 1} value={Math.min(track.position, track.duration)} />
+      <div className="controls">
+        <Btn icon="prev" label="Previous" onClick={() => control("prev")} />
+        <Btn icon={track.playing ? "pause" : "play"} label={track.playing ? "Pause" : "Play"} onClick={() => control("play")} />
+        <Btn icon="next" label="Next" onClick={() => control("next")} />
+      </div>
     </aside>
     <div className="lines">
       {status && <p role="status">{status}</p>}
-      {lines.map((l, i) => <p key={i} className={i === active ? "on" : ""} ref={i === active ? current : undefined}>{l.text}</p>)}
+      {lines.map((l, i) => <p key={i} className={i === active ? "on" : ""} ref={i === active ? current : undefined}
+        {...(Number.isFinite(l.at) && { role: "button", tabIndex: 0, title: "Play from here", onClick: () => control(`seek:${l.at}`), onKeyDown: (e: { key: string }) => e.key === "Enter" && control(`seek:${l.at}`) })}>{l.text}</p>)}
     </div>
   </div>;
 }
