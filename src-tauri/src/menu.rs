@@ -1,17 +1,16 @@
 //! Native menus (title bar and tray). Native ones draw above the embedded site.
 use crate::{engine::{self, VIEW}, mini};
 use tauri_plugin_autostart::ManagerExt;
-use std::{fs, sync::atomic::{AtomicI32, Ordering}};
+use std::fs;
 use tauri::{menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder, AppHandle, Emitter, Manager, Wry};
 
-pub const PLUGINS: [(&str, &str); 17] = [
-    ("theme", "Sakura theme"), ("speed", "Playback speed with [ and ]"), ("stillthere", "Dismiss “Are you still there?”"),
+pub const PLUGINS: [(&str, &str); 18] = [
+    ("resume", "Resume last song on launch"), ("theme", "Sakura theme"), ("speed", "Playback speed with [ and ]"), ("stillthere", "Dismiss “Are you still there?”"),
     ("disliked", "Skip disliked songs"), ("volume", "Exponential volume slider"), ("compressor", "Audio compressor"),
     ("bass", "Bass boost"), ("vocal", "Vocal boost"), ("treble", "Treble boost"), ("noautoplay", "Don’t start playing on launch"),
     ("pip", "Picture-in-picture with \\"), ("notify", "Notify on song change"), ("lowfx", "Performance mode (no animations)"),
     ("sponsor", "SponsorBlock: skip non-music parts"), ("silence", "Skip silence"), ("fade", "Fade between songs"), ("colors", "Album colours"),
 ];
-static ZOOM: AtomicI32 = AtomicI32::new(100);
 
 fn build(app: &AppHandle, name: &str) -> tauri::Result<Menu<Wry>> {
     let entries: &[(&str, &str)] = match name {
@@ -57,7 +56,7 @@ pub async fn open_menu(app: AppHandle, name: String) -> Result<(), String> {
 }
 
 pub fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let mut tray = TrayIconBuilder::new().tooltip("Tsukine").menu(&build(app, "tray")?);
+    let mut tray = TrayIconBuilder::with_id("tray").tooltip("Tsukine").menu(&build(app, "tray")?);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -112,8 +111,8 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         return eval(&format!("clearTimeout(window.tskSleep); if ({minutes}) window.tskSleep = setTimeout(() => document.querySelector('video')?.pause(), {minutes} * 60000)"));
     }
     match id {
-        "quit" => app.exit(0),
-        "restart" => app.request_restart(),
+        "quit" => { mini::restore(app); app.exit(0) }
+        "restart" => { mini::restore(app); app.request_restart() }
         "show" => show_window(app),
         "panel" => { show_window(app); let _ = app.emit_to("main", "menu", "music"); eval("window.tskPlugins?.()"); }
         "autostart" => {
@@ -125,8 +124,13 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
             let _ = app.emit_to("main", "menu", id);
         }
         "zoomin" | "zoomout" | "zoomreset" => {
-            let zoom = match id { "zoomin" => ZOOM.load(Ordering::Relaxed) + 10, "zoomout" => ZOOM.load(Ordering::Relaxed) - 10, _ => 100 }.clamp(50, 200);
-            ZOOM.store(zoom, Ordering::Relaxed);
+            let data = crate::data_dir(app).ok();
+            let current = data.as_deref().and_then(engine::saved_zoom).unwrap_or(100);
+            let zoom = match id { "zoomin" => current + 10, "zoomout" => current - 10, _ => 100 }.clamp(50, 200);
+            if let Some(data) = data {
+                let _ = fs::create_dir_all(data.join("config"));
+                let _ = fs::write(data.join("config/zoom"), zoom.to_string());
+            }
             if let Some(web) = app.get_webview(VIEW) { let _ = web.set_zoom(f64::from(zoom) / 100.0); }
         }
         "fullscreen" => if let Some(w) = app.get_window("main") {

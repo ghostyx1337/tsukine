@@ -12,6 +12,8 @@ Not affiliated with Google or YouTube.
 - Plugin page inside YouTube Music, SponsorBlock, skip silence, fades, album colours
 - ListenBrainz scrobbling, Ctrl+Alt+Shift+Space / arrows shortcuts, start with Windows
 - Five themes, album-art lyrics view and mini player
+- Remembers window size and zoom, can resume the last song
+- Checks GitHub for new releases on launch
 - Tray controls; closing the window keeps the music playing
 - Optional Discord Rich Presence (paste your application ID in Settings)
 - Portable mode: an empty file named `portable` next to the exe

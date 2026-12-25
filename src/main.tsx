@@ -8,7 +8,7 @@ import icon from "./assets/icon.png";
 import Lyrics from "./Lyrics";
 import Mini from "./Mini";
 import Settings from "./Settings";
-import { applyTheme, Btn, useNowPlaying } from "./shared";
+import { applyTheme, Btn, useNowPlaying, useUpdate } from "./shared";
 import "./style.css";
 
 // The child webviews draw above this page, so none is opened until the splash is done.
@@ -48,6 +48,7 @@ function useScrobbler() {
 function App() {
   useScrobbler();
   const now = useNowPlaying(2000);
+  const update = useUpdate();
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<"music" | "lyrics" | "settings">("music");
   const [pinned, setPinned] = useState(false);
@@ -83,6 +84,7 @@ function App() {
         {["Playback", "View", "Go", "Plugins", "Options"].map(name =>
           <button key={name} onClick={() => invoke("open_menu", { name: name.toLowerCase() }).catch(fail)}>{name}</button>)}
         <div className="now" data-tauri-drag-region>{now && <span><b>{now.title}</b>&ensp;{now.artist}</span>}</div>
+        {update && <button className="primary" onClick={() => invoke("open_releases").catch(fail)}>Update</button>}
         <div className="seg">{tab("music", "Music")}{tab("lyrics", "Lyrics")}{tab("settings", "Settings")}</div>
         <Btn icon="mini" label="Mini player" onClick={() => toggleMini(true)} />
         <Btn icon="pin" label="Always on top" className={pinned ? "active" : ""} onClick={() => win.setAlwaysOnTop(!pinned).then(() => setPinned(!pinned), fail)} />

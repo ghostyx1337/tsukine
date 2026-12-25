@@ -15,9 +15,11 @@ if (window.top === window && location.hostname === "music.youtube.com") {
   const report = () => {
     const media = navigator.mediaSession.metadata, video = document.querySelector("video");
     if (!media || !video) return;
+    const id = document.querySelector("#movie_player")?.getVideoData?.().video_id ||
+    new URLSearchParams(document.querySelector("a.ytp-title-link")?.search).get("v");
     const data = {
       playing: !video.paused, title: media.title, artist: media.artist, album: media.album || "",
-      art: media.artwork.at(-1)?.src || "", url: document.querySelector("a.ytp-title-link")?.href || "",
+      art: media.artwork.at(-1)?.src || "", url: id ? `https://music.youtube.com/watch?v=${id}` : "",
       duration: Number.isFinite(video.duration) ? Math.floor(video.duration) : 0,
     };
     const key = JSON.stringify(data);

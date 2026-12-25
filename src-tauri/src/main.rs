@@ -6,6 +6,7 @@ mod menu;
 
 use presence::{Presence, Settings};
 use std::{fs, path::PathBuf};
+use tauri_plugin_window_state::StateFlags;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
@@ -110,6 +111,11 @@ fn set_frame(app: AppHandle, bg: String, line: String) -> Result<(), String> {
     web.eval(&format!("window.tskFrame?.('{bg}', '{line}')")).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn open_releases() -> Result<(), String> {
+    open::that("https://github.com/ghostyx1337/tsukine/releases/latest").map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
@@ -117,6 +123,9 @@ fn main() {
         // Must stay first: a second launch just brings back the running window.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| menu::show_window(app)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_window_state::Builder::new()
+            .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+            .build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_menu_event(menu::handle)
@@ -132,7 +141,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, set_frame, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
+        .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, open_releases, set_frame, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
             // Closing keeps the music going; Quit is in the tray menu.

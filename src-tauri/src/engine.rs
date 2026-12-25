@@ -25,10 +25,18 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
     let _guard = CREATING.lock().map_err(|e| e.to_string())?;
     if app.get_webview(VIEW).is_none() {
         let window = app.get_window("main").ok_or("Main window not found")?;
-        let url = "https://music.youtube.com".parse().map_err(|_| "Invalid address")?;
+        // "Resume last song" reopens the saved watch page; anything else starts at home.
+        let resume = enabled_plugins(data).iter().any(|p| p == "resume");
+        let url = std::fs::read_to_string(data.join("config/last_song"))
+            .ok()
+            .filter(|u| resume && u.starts_with("https://music.youtube.com/watch?v="))
+            .unwrap_or_else(|| "https://music.youtube.com".into())
+            .parse()
+            .map_err(|_| "Invalid address")?;
         // Parsed and re-serialised so the file cannot inject code.
         let on: Vec<String> = enabled_plugins(data);
         let notify = on.iter().any(|p| p == "notify");
+        let last_song = on.iter().any(|p| p == "resume").then(|| data.join("config/last_song"));
         let on = serde_json::to_string(&on).map_err(|e| e.to_string())?;
         let css = std::fs::read_to_string(data.join("config/custom.css")).unwrap_or_default();
         let css = serde_json::to_string(&css).map_err(|e| e.to_string())?;
@@ -48,7 +56,21 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
                     }
                     return;
                 }
-                let Some((song, artist)) = w.state::<Presence>().title(title) else { return };
+                let presence = w.state::<Presence>();
+                let started = presence.title(title);
+                if let (Some(file), Some(current)) = (&last_song, presence.now_playing()) {
+                    if !current.url.is_empty() {
+                        if let Some(dir) = file.parent() { let _ = std::fs::create_dir_all(dir); }
+                        let _ = std::fs::write(file, &current.url);
+                    }
+                }
+                let Some(track) = started else { return };
+                let (song, artist) = (track.title, track.artist);
+                let now = format!("{song} — {artist}");
+                if let Some(main) = w.app_handle().get_window("main") { let _ = main.set_title(&now); }
+                if let Some(tray) = w.app_handle().tray_by_id("tray") {
+                    let _ = tray.set_tooltip(Some(now.chars().take(120).collect::<String>()));
+                }
                 let focused = w.app_handle().get_window("main").and_then(|m| m.is_focused().ok()).unwrap_or(false);
                 if notify && !focused {
                     let _ = w.app_handle().notification().builder().title(song).body(artist).show();
@@ -57,6 +79,9 @@ pub fn show(app: &AppHandle, visible: bool, data: &Path) -> Result<(), String> {
         window
             .add_child(builder, LogicalPosition::new(GAP, TOP), LogicalSize::new(1.0, 1.0))
             .map_err(|e| format!("Could not start WebView2: {e}"))?;
+        if let (Some(web), Some(zoom)) = (app.get_webview(VIEW), saved_zoom(data)) {
+            let _ = web.set_zoom(f64::from(zoom) / 100.0);
+        }
     }
     layout(app);
     let web = app.get_webview(VIEW).ok_or("View not found")?;
@@ -69,6 +94,11 @@ pub fn enabled_plugins(data: &Path) -> Vec<String> {
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+pub fn saved_zoom(data: &Path) -> Option<i32> {
+    let zoom: i32 = std::fs::read_to_string(data.join("config/zoom")).ok()?.parse().ok()?;
+    Some(zoom.clamp(50, 200))
 }
 
 pub fn layout(app: &AppHandle) {

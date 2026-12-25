@@ -58,9 +58,8 @@ if (on.includes("lowfx")) {
   calm.replaceSync("*, *::before, *::after { animation: none !important; transition: none !important; backdrop-filter: none !important }");
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, calm];
 }
-const videoId = () => {
-  try { return new URL(document.querySelector("a.ytp-title-link").href).searchParams.get("v"); } catch { return null; }
-};
+const videoId = () => document.querySelector("#movie_player")?.getVideoData?.().video_id ||
+    new URLSearchParams(document.querySelector("a.ytp-title-link")?.search).get("v");
 if (on.includes("sponsor")) {
   let current, segments = [];
   setInterval(() => {

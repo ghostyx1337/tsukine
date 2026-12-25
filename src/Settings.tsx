@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import logo from "./assets/logo.png";
 import { applyTheme } from "./shared";
 
 const info: Record<string, [string, string]> = {
+  resume: ["Playback", "Opens your last song when Tsukine starts"],
   stillthere: ["Playback", "Closes the prompt so music carries on"], disliked: ["Playback", "Moves past songs you thumbed down"],
   speed: ["Playback", "Slower or faster with [ and ]"], noautoplay: ["Playback", "Stays paused until you press play"],
   sponsor: ["Playback", "Sends the video ID to SponsorBlock"], silence: ["Playback", "Jumps over quiet gaps"],
@@ -110,12 +112,16 @@ function Appearance() {
   </>;
 }
 
-const About = () => <div className="about">
+const About = () => {
+  const [version, setVersion] = useState("");
+  useEffect(() => { getVersion().then(setVersion); }, []);
+  return <div className="about">
   <img src={logo} alt="" />
   <h1>Tsukine <span lang="ja">月音</span></h1>
-  <p>Version 0.1.0. An unofficial YouTube Music client, not affiliated with Google or YouTube.</p>
+  <p>Version {version}. An unofficial YouTube Music client, not affiliated with Google or YouTube.</p>
   <p>Ctrl+Alt+Shift with Space plays or pauses; with the arrow keys it changes song.</p>
-</div>;
+  </div>;
+};
 
 const pages = { Plugins, Appearance, Connections: () => <><h1>Connections</h1><Discord /><Scrobbling /></>, About };
 

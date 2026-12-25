@@ -23,12 +23,20 @@ pub async fn set_mini(app: AppHandle, before: State<'_, Before>, mini: bool) -> 
     window.set_always_on_top(mini).map_err(text)
 }
 
+/// Leaves mini size before exiting, so the small window isn't remembered.
+pub fn restore(app: &AppHandle) {
+    let saved = app.state::<Before>().0.lock().ok().and_then(|mut s| s.take());
+    if let (Some(size), Some(window)) = (saved, app.get_window("main")) {
+        let _ = window.set_size(size);
+    }
+}
+
 pub fn script(action: &str) -> Option<&'static str> {
     match action {
         "play" => Some("{const v=document.querySelector('video'); if(v) v.paused ? v.play() : v.pause()}"),
         "next" => Some("document.querySelector('ytmusic-player-bar .next-button')?.click()"),
         "prev" => Some("document.querySelector('ytmusic-player-bar .previous-button')?.click()"),
-        "shuffle" => Some("document.querySelector('ytmusic-player-bar .shuffle')?.click()"),
+        "shuffle" => Some("{const bar=document.querySelector('ytmusic-player-bar'); bar?.queue?.shuffle ? bar.queue.shuffle() : bar?.querySelector('.shuffle')?.click()}"),
         "repeat" => Some("document.querySelector('ytmusic-player-bar .repeat')?.click()"),
         "like" => Some("document.querySelector('ytmusic-player-bar #button-shape-like button')?.click()"),
         _ => None,

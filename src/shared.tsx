@@ -1,5 +1,6 @@
 import { ButtonHTMLAttributes, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 
 const icons = {
   back: "M15 5l-7 7 7 7", forward: "M9 5l7 7-7 7", reload: "M20 12a8 8 0 1 1-3-6.2M18 2v5h-5",
@@ -33,4 +34,21 @@ export function applyTheme(name = localStorage.getItem("theme") ?? "sakura") {
   const style = getComputedStyle(document.documentElement);
   // The rounded frame drawn over YouTube Music uses the same colours.
   invoke("set_frame", { bg: style.getPropertyValue("--bg").trim(), line: style.getPropertyValue("--line").trim() }).catch(() => {});
+}
+
+/** True when GitHub has a newer release than this build. */
+export function useUpdate() {
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    const parts = (v: string) => v.replace(/^v/, "").split(".").map(Number);
+    Promise.all([getVersion(), fetch("https://api.github.com/repos/ghostyx1337/tsukine/releases/latest").then(r => r.ok ? r.json() : null)])
+      .then(([mine, latest]) => {
+        if (!latest?.tag_name) return;
+        const [a, b] = [parts(latest.tag_name), parts(mine)];
+        const i = [0, 1, 2].find(i => a[i] !== b[i]);
+        setNewer(i !== undefined && a[i] > b[i]);
+      })
+      .catch(() => {});
+  }, []);
+  return newer;
 }
