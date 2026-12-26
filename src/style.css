@@ -110,3 +110,19 @@ details input{display:block;width:100%;margin-top:8px}
 .lines p[role=button]{cursor:pointer}
 .lines p[role=button]:hover{color:var(--text)}
 .field input{display:block;width:100%;max-width:420px;margin-top:8px}
+@keyframes rise{from{opacity:0;translate:0 10px}}
+.pane>div,.lyrics aside,.empty{animation:rise .28s ease-out}
+.row,.themes button,.titlebar button{transition:background .15s,translate .15s}
+.row:hover{background:var(--raised)}
+.row{padding-inline:8px;border-radius:8px}
+.themes button:hover{translate:0 -3px}
+.lines p{transition:color .25s,scale .25s;transform-origin:left}
+.lines .on{scale:1.05}
+.eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.eq s{width:2px;height:100%;background:var(--accent);transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate}
+.eq s:nth-child(2){animation-delay:-.5s}
+.eq s:nth-child(3){animation-delay:-.2s}
+@keyframes eq{from{scale:1 .25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.lines{overflow-x:hidden}
+[data-idle] *{animation-play-state:paused!important}

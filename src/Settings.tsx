@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import logo from "./assets/logo.png";
 import { applyTheme, useNowPlaying } from "./shared";
 
 const info: Record<string, [string, string]> = {
-  resume: ["Playback", "Opens your last song when Tsukine starts"],
+  visualizer: ["Visuals", "Bars that move with the music; press V for moon view"], petals: ["Visuals", "Petals drift over the page"], glow: ["Visuals", "Soft light from the current cover"],
+  resume: ["Playback", "Reopens your last song and playlist where you left off"],
   stillthere: ["Playback", "Closes the prompt so music carries on"], disliked: ["Playback", "Moves past songs you thumbed down"],
   speed: ["Playback", "Slower or faster with [ and ]"], noautoplay: ["Playback", "Stays paused until you press play"],
   sponsor: ["Playback", "Sends the video ID to SponsorBlock"], silence: ["Playback", "Jumps over quiet gaps"],
@@ -19,16 +21,18 @@ function Plugins() {
   const [list, setList] = useState<[string, string][]>([]);
   const [on, setOn] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [changed, setChanged] = useState(false);
   const [error, setError] = useState("");
   const fail = (e: unknown) => setError(String(e));
   useEffect(() => {
     invoke<[string, string][]>("plugin_list").then(setList, fail);
-    invoke<string[]>("get_plugins").then(setOn, fail);
+    const read = () => invoke<string[]>("get_plugins").then(setOn, fail);
+    read();
+    const off = listen("plugins-changed", read);
+    return () => { off.then(stop => stop()); };
   }, []);
   const toggle = (id: string) => {
     const next = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
-    invoke("set_plugins", { enabled: next }).then(() => { setOn(next); setChanged(true); }, fail);
+    invoke("set_plugins", { enabled: next }).then(() => setOn(next), fail);
   };
   const found = list.filter(([id, name]) => `${name} ${info[id]?.[1]}`.toLowerCase().includes(query.toLowerCase()));
   return <>
@@ -36,7 +40,7 @@ function Plugins() {
     <input type="search" placeholder="Search plugins" aria-label="Search plugins" value={query} onChange={e => setQuery(e.target.value)} />
     {error && <p role="alert">{error}</p>}
     {!found.length && query && <p>No plugin matches “{query}”.</p>}
-    {["Playback", "Audio", "Appearance", "Extras"].map(group => {
+    {["Playback", "Audio", "Visuals", "Appearance", "Extras"].map(group => {
       const items = found.filter(([id]) => (info[id]?.[0] ?? "Extras") === group);
       return items.length > 0 && <section key={group}>
         <h2>{group}</h2>
@@ -48,7 +52,6 @@ function Plugins() {
         </div>
       </section>;
     })}
-    {changed && <div className="apply">Restart to apply your changes.<button className="primary" onClick={() => invoke("restart")}>Restart now</button></div>}
   </>;
 }
 
@@ -148,6 +151,6 @@ export default function Settings() {
     <nav className="rail">{(Object.keys(pages) as (keyof typeof pages)[]).map(name =>
       <button key={name} className={name === page ? "active" : ""} onClick={() => setPage(name)}>{name}</button>)}
     </nav>
-    <div className="pane"><div><Page /></div></div>
+    <div className="pane"><div key={page}><Page /></div></div>
   </div>;
 }

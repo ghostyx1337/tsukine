@@ -60,6 +60,10 @@ function App() {
   useEffect(() => { invoke("show_player", { visible: !loading && page === "music" && !mini }).then(() => setError(""), fail); }, [loading, page, mini]);
   const toggleMini = (on: boolean) => invoke("set_mini", { mini: on }).then(() => { setMini(on); setPinned(false); }, fail);
   useEffect(() => {
+    const off = listen<boolean>("awake", e => document.documentElement.toggleAttribute("data-idle", !e.payload));
+    return () => { off.then(stop => stop()); };
+  }, []);
+  useEffect(() => {
     const back = (e: KeyboardEvent) => e.key === "Escape" && setPage("music");
     addEventListener("keydown", back);
     return () => removeEventListener("keydown", back);
@@ -68,6 +72,7 @@ function App() {
     const off = listen<string>("menu", e => {
       const id = e.payload;
       if (id === "music" || id === "lyrics" || id === "settings") setPage(id);
+      if (id === "plugins") setPage("settings");
       if (id === "mini") toggleMini(true);
       if (id === "pin") win.isAlwaysOnTop().then(on => win.setAlwaysOnTop(!on).then(() => setPinned(!on), fail));
     });
@@ -88,7 +93,7 @@ function App() {
         <Btn icon="reload" label="Reload" disabled={page !== "music"} onClick={() => nav("reload")} />
         {["Playback", "View", "Go", "Plugins", "Options"].map(name =>
           <button key={name} onClick={() => invoke("open_menu", { name: name.toLowerCase() }).catch(fail)}>{name}</button>)}
-        <div className="now" data-tauri-drag-region>{now && <span>{now.art && <img src={now.art} alt="" />}<em><b>{now.title}</b>&ensp;{now.artist}</em></span>}</div>
+        <div className="now" data-tauri-drag-region>{now && <span>{now.art && <img src={now.art} alt="" />}<em><b>{now.title}</b>&ensp;{now.artist}</em>{now.playing && <i className="eq" aria-label="Playing"><s /><s /><s /></i>}</span>}</div>
         {update && <button className="primary" onClick={() => invoke("open_releases").catch(fail)}>Update</button>}
         <div className="seg">{tab("music", "Music")}{tab("lyrics", "Lyrics")}{tab("settings", "Settings")}</div>
         <Btn icon="mini" label="Mini player" onClick={() => toggleMini(true)} />

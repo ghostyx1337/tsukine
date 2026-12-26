@@ -1,12 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 mod mini;
+mod notify;
 mod presence;
 mod menu;
 
 use presence::{Presence, Settings};
 use std::{fs, path::PathBuf};
-use tauri_plugin_window_state::StateFlags;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+use std::sync::atomic::{AtomicU32, Ordering};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
@@ -66,7 +68,9 @@ fn set_plugins(app: AppHandle, enabled: Vec<String>) -> Result<(), String> {
     let config = data_dir(&app)?.join("config");
     fs::create_dir_all(&config).map_err(|e| e.to_string())?;
     let json = serde_json::to_string(&enabled).map_err(|e| e.to_string())?;
-    fs::write(config.join("plugins.json"), json).map_err(|e| e.to_string())
+    fs::write(config.join("plugins.json"), json).map_err(|e| e.to_string())?;
+    engine::apply_plugins(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -116,15 +120,19 @@ fn open_releases() -> Result<(), String> {
     open::that("https://github.com/ghostyx1337/tsukine/releases/latest").map_err(|e| e.to_string())
 }
 
+// VISIBLE is left out on purpose: quitting from the tray must not start hidden next time.
+fn window_flags() -> StateFlags {
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Presence::start())
         .manage(mini::Before::default())
         // Must stay first: a second launch just brings back the running window.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| menu::show_window(app)))
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_window_state::Builder::new()
-            .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+            .with_state_flags(window_flags())
             .build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -133,6 +141,7 @@ fn main() {
             let settings = get_discord(app.handle().clone());
             app.state::<Presence>().configure(settings);
             menu::tray(app.handle())?;
+            notify::register(app.handle());
             for (keys, action) in [("ctrl+alt+shift+space", "play"), ("ctrl+alt+shift+right", "next"), ("ctrl+alt+shift+left", "prev")] {
                 // Ignore failures: another app may already own the shortcut.
                 let _ = app.global_shortcut().on_shortcut(keys, move |app, _, event| {
@@ -143,10 +152,26 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![show_player, navigate, get_discord, set_discord, discord_status, open_releases, set_frame, menu::open_menu, plugin_list, mini::set_mini, mini::control, now_playing, get_plugins, set_plugins, get_css, set_css, restart])
         .on_window_event(|window, event| match event {
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => engine::layout(window.app_handle()),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                engine::layout(window.app_handle());
+                if window.is_minimized().unwrap_or(false) { engine::set_awake(window.app_handle(), false); }
+            }
+            // Focus hops between the title bar and the site, so act on the last value once it settles.
+            WindowEvent::Focused(focused) => {
+                static LATEST: AtomicU32 = AtomicU32::new(0);
+                let (app, focused) = (window.app_handle().clone(), *focused);
+                let turn = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    if LATEST.load(Ordering::SeqCst) == turn { engine::set_awake(&app, focused); }
+                });
+            }
             // Closing keeps the music going; Quit is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
+                // Saved now too, in case the PC shuts down while Tsukine sits in the tray.
+                let _ = window.app_handle().save_window_state(window_flags());
+                engine::set_awake(window.app_handle(), false);
                 engine::set_in_tray(window.app_handle(), true);
                 let _ = window.hide();
             }

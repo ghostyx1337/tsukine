@@ -2,50 +2,95 @@
 use crate::{engine::{self, VIEW}, mini};
 use tauri_plugin_autostart::ManagerExt;
 use std::fs;
-use tauri::{menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem}, tray::TrayIconBuilder, AppHandle, Emitter, Manager, Wry};
+use tauri::{menu::{CheckMenuItem, MenuEvent, MenuItem, PredefinedMenuItem, Submenu}, tray::TrayIconBuilder, AppHandle, Emitter, Manager, Wry};
 
-pub const PLUGINS: [(&str, &str); 18] = [
-    ("resume", "Resume last song on launch"), ("theme", "Sakura theme"), ("speed", "Playback speed with [ and ]"), ("stillthere", "Dismiss “Are you still there?”"),
+pub const PLUGINS: [(&str, &str); 21] = [
+    ("resume", "Resume last song on launch"), ("visualizer", "Audio visualiser"), ("petals", "Falling sakura petals"), ("glow", "Cover art glow"), ("theme", "Sakura theme"), ("speed", "Playback speed with [ and ]"), ("stillthere", "Dismiss “Are you still there?”"),
     ("disliked", "Skip disliked songs"), ("volume", "Exponential volume slider"), ("compressor", "Audio compressor"),
     ("bass", "Bass boost"), ("vocal", "Vocal boost"), ("treble", "Treble boost"), ("noautoplay", "Don’t start playing on launch"),
     ("pip", "Picture-in-picture with \\"), ("notify", "Notify on song change"), ("lowfx", "Performance mode (no animations)"),
     ("sponsor", "SponsorBlock: skip non-music parts"), ("silence", "Skip silence"), ("fade", "Fade between songs"), ("colors", "Album colours"),
 ];
 
-fn build(app: &AppHandle, name: &str) -> tauri::Result<Menu<Wry>> {
-    let entries: &[(&str, &str)] = match name {
-        "playback" => &[("play", "Play / Pause"), ("next", "Next"), ("prev", "Previous"), ("", ""), ("shuffle", "Shuffle"),
-            ("repeat", "Repeat"), ("like", "Like"), ("", ""), ("sleep15", "Sleep in 15 minutes"), ("sleep30", "Sleep in 30 minutes"),
-            ("sleep60", "Sleep in 1 hour"), ("sleep0", "Cancel sleep timer")],
-        "view" => &[("music", "Music"), ("lyrics", "Lyrics"), ("mini", "Mini player"), ("pin", "Always on top"), ("", ""),
-            ("zoomin", "Zoom in"), ("zoomout", "Zoom out"), ("zoomreset", "Actual size"), ("fullscreen", "Full screen")],
-        "go" => &[("home", "Home"), ("explore", "Explore"), ("library", "Library"), ("", ""), ("back", "Back"), ("forward", "Forward"), ("reload", "Reload")],
-        "options" => &[("panel", "Plugins page"), ("settings", "Settings"), ("restart", "Restart Tsukine"), ("quit", "Quit")],
-        "tray" => &[("show", "Open Tsukine"), ("play", "Play / Pause"), ("next", "Next"), ("prev", "Previous"), ("", ""),
-            ("sleep30", "Sleep in 30 minutes"), ("sleep0", "Cancel sleep timer"), ("", ""), ("quit", "Quit")],
-        _ => &[],
-    };
-    let menu = Menu::new(app)?;
-    for (id, text) in entries {
+const GROUPS: [(&str, &[&str]); 5] = [
+    ("Playback", &["resume", "noautoplay", "disliked", "stillthere", "speed", "sponsor", "silence"]),
+    ("Audio", &["volume", "compressor", "bass", "vocal", "treble", "fade"]),
+    ("Visuals", &["visualizer", "petals", "glow"]),
+    ("Appearance", &["theme", "colors", "lowfx"]),
+    ("Extras", &["pip", "notify"]),
+];
+
+type Entry = (&'static str, &'static str, &'static str); // id, label, shortcut
+
+fn add(app: &AppHandle, menu: &Submenu<Wry>, entries: &[Entry]) -> tauri::Result<()> {
+    for (id, text, keys) in entries {
         if id.is_empty() {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         } else {
-            menu.append(&MenuItem::with_id(app, *id, *text, true, None::<&str>)?)?;
+            menu.append(&MenuItem::with_id(app, *id, *text, true, (!keys.is_empty()).then_some(*keys))?)?;
         }
     }
-    if name == "options" {
-        let on = app.autolaunch().is_enabled().unwrap_or(false);
-        menu.append(&CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, on, None::<&str>)?)?;
-    }
-    if name == "plugins" {
-        let on = crate::data_dir(app).map(|d| engine::enabled_plugins(&d)).unwrap_or_default();
-        for (id, text) in PLUGINS {
-            menu.append(&CheckMenuItem::with_id(app, format!("plugin:{id}"), text, true, on.iter().any(|x| x == id), None::<&str>)?)?;
+    Ok(())
+}
+
+fn check(app: &AppHandle, menu: &Submenu<Wry>, id: &str, text: &str, on: bool) -> tauri::Result<()> {
+    menu.append(&CheckMenuItem::with_id(app, id, text, true, on, None::<&str>)?)
+}
+
+fn sub(app: &AppHandle, menu: &Submenu<Wry>, text: &str) -> tauri::Result<Submenu<Wry>> {
+    let child = Submenu::new(app, text, true)?;
+    menu.append(&child)?;
+    Ok(child)
+}
+
+fn build(app: &AppHandle, name: &str) -> tauri::Result<Submenu<Wry>> {
+    let root = Submenu::new(app, name, true)?;
+    let on = crate::data_dir(app).map(|d| engine::enabled_plugins(&d)).unwrap_or_default();
+    let has = |id: &str| on.iter().any(|x| x == id);
+    let window = app.get_window("main");
+    let sep: Entry = ("", "", "");
+    match name {
+        "playback" => {
+            add(app, &root, &[("play", "Play / Pause", "Ctrl+Alt+Shift+Space"), ("next", "Next", "Ctrl+Alt+Shift+Right"),
+                ("prev", "Previous", "Ctrl+Alt+Shift+Left"), sep, ("shuffle", "Shuffle", ""), ("repeat", "Repeat", ""), ("like", "Like", ""), sep])?;
+            add(app, &sub(app, &root, "Sleep timer")?, &[("sleep15", "15 minutes", ""), ("sleep30", "30 minutes", ""), ("sleep60", "1 hour", ""), sep, ("sleep0", "Off", "")])?;
         }
-        menu.append(&PredefinedMenuItem::separator(app)?)?;
-        menu.append(&MenuItem::with_id(app, "restart", "Restart to apply", true, None::<&str>)?)?;
+        "view" => {
+            add(app, &root, &[("music", "Music", ""), ("lyrics", "Lyrics", ""), ("mini", "Mini player", "")])?;
+            if has("visualizer") { add(app, &root, &[("moon", "Moon view", "V")])?; }
+            add(app, &root, &[sep])?;
+            check(app, &root, "pin", "Always on top", window.as_ref().is_some_and(|w| w.is_always_on_top().unwrap_or(false)))?;
+            check(app, &root, "fullscreen", "Full screen", window.as_ref().is_some_and(|w| w.is_fullscreen().unwrap_or(false)))?;
+            add(app, &sub(app, &root, "Zoom")?, &[("zoomin", "Zoom in", ""), ("zoomout", "Zoom out", ""), ("zoomreset", "Actual size", "")])?;
+        }
+        "go" => add(app, &root, &[("home", "Home", ""), ("explore", "Explore", ""), ("library", "Library", ""), sep,
+            ("back", "Back", ""), ("forward", "Forward", ""), ("reload", "Reload", "")])?,
+        "plugins" => {
+            for (group, ids) in GROUPS {
+                let child = sub(app, &root, group)?;
+                for id in ids {
+                    let text = PLUGINS.iter().find(|p| p.0 == *id).map_or(*id, |p| p.1);
+                    check(app, &child, &format!("plugin:{id}"), text, has(id))?;
+                }
+            }
+            add(app, &root, &[sep, ("plugins", "Manage plugins…", "")])?;
+        }
+        "options" => {
+            add(app, &root, &[("settings", "Settings", "")])?;
+            check(app, &root, "autostart", "Start with Windows", app.autolaunch().is_enabled().unwrap_or(false))?;
+            add(app, &root, &[sep, ("restart", "Restart Tsukine", ""), ("quit", "Quit", "")])?;
+        }
+        "tray" => add(app, &root, &[("show", "Open Tsukine", ""), ("play", "Play / Pause", ""), ("next", "Next", ""), ("prev", "Previous", ""), sep,
+            ("sleep30", "Sleep in 30 minutes", ""), ("sleep0", "Cancel sleep timer", ""), sep, ("quit", "Quit", "")])?,
+        _ => {}
     }
-    Ok(menu)
+    Ok(root)
+}
+
+/// Brings the window forward and switches the interface to a page.
+pub fn open_page(app: &AppHandle, page: &str) {
+    show_window(app);
+    let _ = app.emit_to("main", "menu", page);
 }
 
 #[tauri::command]
@@ -75,21 +120,7 @@ fn toggle_plugin(app: &AppHandle, id: &str) {
     if let Ok(json) = serde_json::to_string(&on) {
         let _ = fs::write(data.join("config/plugins.json"), json);
     }
-}
-
-/// A request from the plugin page: "restart", or "<id>|<0 or 1>". Only known ids are accepted.
-pub fn panel(app: &AppHandle, command: &str) {
-    let mut parts = command.split('|');
-    match (parts.next(), parts.next()) {
-        (Some("restart"), _) => app.request_restart(),
-        (Some(id), Some(state)) if PLUGINS.iter().any(|p| p.0 == id) => {
-            let Ok(data) = crate::data_dir(app) else { return };
-            if engine::enabled_plugins(&data).iter().any(|x| x == id) != (state == "1") {
-                toggle_plugin(app, id);
-            }
-        }
-        _ => {}
-    }
+    engine::apply_plugins(app);
 }
 
 pub fn show_window(app: &AppHandle) {
@@ -114,15 +145,11 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         "quit" => { mini::restore(app); app.exit(0) }
         "restart" => { mini::restore(app); app.request_restart() }
         "show" => show_window(app),
-        "panel" => { show_window(app); let _ = app.emit_to("main", "menu", "music"); eval("window.tskPlugins?.()"); }
         "autostart" => {
             let auto = app.autolaunch();
             let _ = if auto.is_enabled().unwrap_or(false) { auto.disable() } else { auto.enable() };
         }
-        "music" | "lyrics" | "settings" | "mini" | "pin" => {
-            show_window(app);
-            let _ = app.emit_to("main", "menu", id);
-        }
+        "music" | "lyrics" | "settings" | "plugins" | "mini" | "pin" => open_page(app, id),
         "zoomin" | "zoomout" | "zoomreset" => {
             let data = crate::data_dir(app).ok();
             let current = data.as_deref().and_then(engine::saved_zoom).unwrap_or(100);
@@ -136,6 +163,7 @@ pub fn handle(app: &AppHandle, event: MenuEvent) {
         "fullscreen" => if let Some(w) = app.get_window("main") {
             let _ = w.set_fullscreen(!w.is_fullscreen().unwrap_or(false));
         },
+        "moon" => { let _ = app.emit_to("main", "menu", "music"); eval("window.tskMoon?.()") }
         "home" => eval("location.href = '/'"),
         "explore" => eval("location.href = '/explore'"),
         "library" => eval("location.href = '/library'"),
